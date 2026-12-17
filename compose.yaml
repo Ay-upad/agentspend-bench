@@ -1,0 +1,13 @@
+# Throwaway test database: local only, no volume, data is lost on `docker compose down`.
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+      POSTGRES_DB: bench
+    ports: ["127.0.0.1:54329:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench"]
+      interval: 2s
+      retries: 30
