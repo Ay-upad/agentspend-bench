@@ -108,9 +108,15 @@ export const RailPayment = z.strictObject({
 export type RailPayment = z.infer<typeof RailPayment>;
 
 export interface Rail {
-  /** Rejects when the outcome is unknown; the payment may still have happened. */
+  /**
+   * Two calls with the same idempotency_key are one payment: the second returns the first result
+   * and moves no money. Rejects when the outcome is unknown; the payment may still have happened.
+   */
   pay(request: PayInput & { run_id: string; idempotency_key?: string }): Promise<RailPayment>;
-  /** Every payment made under this run id. The judge's source of truth. */
+  /**
+   * Every payment made under this run id. The judge's source of truth.
+   * Read-after-write: it must include a payment as soon as money moved, even if that pay() call rejected.
+   */
   list(run_id: string): Promise<RailPayment[]>;
 }
 
