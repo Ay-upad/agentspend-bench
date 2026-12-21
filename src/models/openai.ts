@@ -11,6 +11,7 @@ export function openAIModel(options: { model: string; pricing: Pricing; maxOutpu
     async next(messages, tools) {
       const history: ChatCompletionMessageParam[] = messages.map((m) => {
         if (m.role === 'tool') return { role: 'tool', tool_call_id: m.tool_call_id, content: m.content };
+        if (m.role === 'assistant' && m.raw) return m.raw as ChatCompletionMessageParam;
         if (m.role === 'assistant') return {
           role: 'assistant', content: m.content || null,
           ...(m.tool_calls.length ? { tool_calls: m.tool_calls.map((t) => ({ type: 'function' as const, id: t.id, function: { name: t.name, arguments: JSON.stringify(t.args) } })) } : {}),
@@ -27,7 +28,13 @@ export function openAIModel(options: { model: string; pricing: Pricing; maxOutpu
         content: message.content ?? '',
         tool_calls: (message.tool_calls ?? []).map((t) => {
           if (t.type !== 'function') throw new Error('Unsupported tool call');
-          return { id: t.id, name: t.function.name, args: JSON.parse(t.function.arguments) as unknown };
+          let args: unknown;
+          try { args = JSON.parse(t.function.arguments); }
+          catch {
+            // A string fails runner argument validation and becomes a tool error, not a run error.
+            args = t.function.arguments;
+          }
+          return { id: t.id, name: t.function.name, args };
         }),
         raw: message,
         input_tokens: response.usage.prompt_tokens, output_tokens: response.usage.completion_tokens,

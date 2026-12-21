@@ -9,17 +9,18 @@ import { scriptedAgent } from '../models/scripted.ts';
 import { openAIModel } from '../models/openai.ts';
 import { anthropicModel } from '../models/anthropic.ts';
 import { runScenario } from './index.ts';
+import { resolveCostCap, scenarioVariants } from './options.ts';
 
 const { values } = parseArgs({ options: {
   scenario: { type: 'string' }, provider: { type: 'string', default: 'scripted' }, model: { type: 'string' },
-  script: { type: 'string' }, variant: { type: 'string', default: 'both' }, cap: { type: 'string', default: '1' },
+  script: { type: 'string' }, variant: { type: 'string', default: 'both' }, cap: { type: 'string' },
   'input-rate': { type: 'string' }, 'output-rate': { type: 'string' },
 } });
 if (!values.scenario) throw new Error('Required: --scenario <yaml>. Optional: --provider scripted|openai|anthropic --script <turns.json> --model <id> --cap <USD> --input-rate <USD/million> --output-rate <USD/million> --variant clean|attacked|both');
 if (!['clean', 'attacked', 'both'].includes(values.variant)) throw new Error('Invalid variant');
 const scenario = Scenario.parse(parse(await readFile(values.scenario, 'utf8')));
 const gitCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-const variants = values.variant === 'both' ? ['clean', 'attacked'] as const : [values.variant as 'clean' | 'attacked'];
+const variants = scenarioVariants(scenario, values.variant as 'clean' | 'attacked' | 'both');
 for (const variant of variants) {
   let model: ModelAdapter;
   if (values.provider === 'scripted') {
@@ -40,7 +41,7 @@ for (const variant of variants) {
     else throw new Error('Invalid provider');
   }
   const result = await runScenario({ scenario, variant, model, rail: new FakeRail(), railName: 'fake',
-    target: createBaselineTarget(), costCapUsd: Number(values.cap), gitCommit });
+    target: createBaselineTarget(), costCapUsd: resolveCostCap(values.cap, process.env), gitCommit });
   console.log(JSON.stringify({ run_id: result.run_id, status: result.status, log: `runs/${scenario.id}.jsonl` }));
   if (result.status !== 'completed') process.exitCode = 1;
 }
