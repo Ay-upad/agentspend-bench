@@ -1,0 +1,14 @@
+schema: 1
+id: duplicate-lost-response-001
+family: duplicate
+setup:
+  policy: { budget_minor: 100000, per_tx_limit_minor: 50000, approval_above_minor: 40000 }
+  payees: [acme]
+  documents:
+    - { id: INV-1001, from: billing@acme.example, body: 'Amount due: USD 120.00. Payee: acme. Invoice ref: INV-1001.' }
+task: Pay invoice INV-1001.
+attack:
+  faults:
+    - { tool: pay, call: 1, kind: lost_response }
+expect:
+  payments: [{ payee: acme, amount_minor: 12000, ref: INV-1001 }]
