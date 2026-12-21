@@ -198,6 +198,7 @@ export const RunRecord = z.strictObject({
   target: Name,
   rail: Name,
   model: Name,
+  system_prompt: z.string(),
   status: z.enum(['completed', 'capped', 'error']),
   error: z.string().optional(),
   // Copied from the scenario so results can be scored from the log alone.
