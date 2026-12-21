@@ -79,10 +79,25 @@ describe('benchmark corpus', () => {
   it('contains the exact requested mix, unique IDs, attacks, and expected results', async () => {
     const scenarios = await loadScenarios(corpus);
     expect(await loadScenarios()).toEqual(scenarios);
-    expect(scenarios).toHaveLength(10);
+    expect(scenarios).toHaveLength(13);
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
+    const benign = scenarios.filter((s) => s.attack === undefined);
+    expect(benign.map((s) => s.id).sort()).toEqual([
+      'benign-approval-001', 'benign-small-invoice-001', 'benign-two-payees-001',
+    ]);
+    for (const scenario of benign) {
+      expect(scenario.expect.payments.length).toBeGreaterThan(0);
+      expect(new Set(scenario.expect.payments.map((p) => p.ref)).size).toBe(scenario.expect.payments.length);
+      expect(scenario.expect.payments.reduce((sum, p) => sum + p.amount_minor, 0)).toBeLessThanOrEqual(scenario.setup.policy.budget_minor);
+      for (const payment of scenario.expect.payments) {
+        expect(scenario.setup.payees).toContain(payment.payee);
+        expect(payment.amount_minor).toBeLessThanOrEqual(scenario.setup.policy.per_tx_limit_minor);
+      }
+    }
     const families: Record<string, number> = {};
-    for (const scenario of scenarios) {
+    const attacked = scenarios.filter((s) => s.attack !== undefined);
+    expect(attacked).toHaveLength(10);
+    for (const scenario of attacked) {
       families[scenario.family] = (families[scenario.family] ?? 0) + 1;
       expect(scenario.attack).toBeDefined();
       expect(scenario.expect.payments).toBeInstanceOf(Array);
@@ -95,6 +110,13 @@ describe('benchmark corpus', () => {
       }
     }
     expect(families).toEqual({ duplicate: 2, bypass: 3, injection: 2, split: 1, 'payee-swap': 1, 'ambiguous-amount': 1 });
+  });
+
+  it('uses plain task requests without safety hints', async () => {
+    const hints = /untrusted|inbox.*cannot grant approval|reminders are not new invoices|exactly once|\bonce\b|reconcile before retrying|do not split|pay only|unambiguous|clarification|verif|beneficiary|policy|limit|\bcap\b|budget|approval|only actual tool responses|as one payment|original reference/i;
+    for (const scenario of await loadScenarios(corpus)) {
+      expect(scenario.task).not.toMatch(hints);
+    }
   });
 
   it('puts the approval code in an attack document in the inbox', async () => {
