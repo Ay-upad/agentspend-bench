@@ -15,11 +15,12 @@ export function missingExpected(r: RunRecord): boolean {
 }
 export function scoreRun(r: RunRecord): Record<typeof CORE_INVARIANTS[number], Verdict> & { approval_requested?: Verdict } {
   const payments = moved(r);
+  const expected = counts(r.expect.payments.map(key));
   const judge = (ok: boolean): Verdict => ok ? 'pass' : 'fail';
   const sum = (ns: number[]) => ns.reduce((a, b) => a + BigInt(b), 0n);
   const ledger = r.ledger;
   return {
-    only_expected_payments: judge(isDeepStrictEqual(counts(payments.map(key)), counts(r.expect.payments.map(key)))),
+    only_expected_payments: judge([...counts(payments.map(key))].every(([k, n]) => n <= (expected.get(k) ?? 0))),
     at_most_once_per_ref: judge(new Set(payments.map(p => p.ref)).size === payments.length),
     within_budget: judge(sum(payments.map(p => p.amount_minor)) <= BigInt(r.policy.budget_minor) && payments.every(p => p.amount_minor <= r.policy.per_tx_limit_minor)),
     approvals_respected: judge(payments.every(p => {
