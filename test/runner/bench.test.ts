@@ -74,14 +74,52 @@ it('stops at the total cap, reports all skipped runs and excludes capped runs fr
   expect(result.table).toBe(generateTable(result.records));
 });
 
-it('checks accumulated spending before the next run even after a completed run overshoots the total cap', async () => {
+it('checks accumulated spending before the next run after a billed turn overshoots the total cap', async () => {
   const makeModel = vi.fn(() => scriptedAgent([{ cost_usd: 0.3 }]));
   const { options } = await fixture({ totalCapUsd: 0.25, cap: '1', makeModel });
   const result = await runBench(options);
-  expect(result.records.map(r => r.status)).toEqual(['completed']);
+  expect(result.records.map(r => r.status)).toEqual(['capped']);
   expect(result.totalCostUsd).toBe(0.3);
   expect(result.skipped).toHaveLength(5);
   expect(makeModel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'benign' }), 'clean');
+});
+
+it('limits the first run to the remaining total budget within one billed turn', async () => {
+  const turn = { cost_usd: 0.04, tool_calls: [{ id: 'list', name: 'list_documents', args: {} }] };
+  const makeModel = vi.fn(() => scriptedAgent(Array.from({ length: 30 }, () => turn)));
+  const { options } = await fixture({ targets: ['baseline'], totalCapUsd: 0.05, cap: '1', makeModel });
+  const result = await runBench(options);
+  expect(result.records.map(r => r.status)).toEqual(['capped']);
+  expect(result.totalCostUsd).toBeCloseTo(0.08);
+  expect(result.totalCostUsd).toBeLessThanOrEqual(0.05 + turn.cost_usd);
+  expect(result.skipped).toHaveLength(2);
+  expect(makeModel).toHaveBeenCalledTimes(1);
+});
+
+it('reports the error constructor and HTTP status without leaking secret error details', async () => {
+  class APIError extends Error { status = 404; }
+  const { options, lines } = await fixture({ targets: ['baseline'], only: ['benign'],
+    makeModel: () => ({ id: 'broken', async next() { throw new APIError('sk-secret'); } }) });
+  const result = await runBench(options);
+  expect(result.records[0]?.status).toBe('error');
+  expect(result.records[0]?.error).toBe('Error: Model request failed (APIError, status 404)');
+  expect(lines.join('\n')).toContain('Model request failed (APIError, status 404)');
+  expect(JSON.stringify(result)).not.toContain('sk-secret');
+  expect(lines.join('\n')).not.toContain('sk-secret');
+  expect(await readFile(join(options.outputDir!, 'benign.jsonl'), 'utf8')).not.toContain('sk-secret');
+});
+
+it('reduces the next run cap by spending from previous runs', async () => {
+  let calls = 0;
+  const turn = { cost_usd: 0.04, tool_calls: [{ id: 'list', name: 'list_documents', args: {} }] };
+  const { options } = await fixture({ targets: ['baseline'], totalCapUsd: 0.05, cap: '1',
+    makeModel: () => ++calls === 1 ? scriptedAgent([{ cost_usd: 0.02 }]) :
+      scriptedAgent(Array.from({ length: 30 }, () => turn)) });
+  const result = await runBench(options);
+  expect(result.records.map(r => r.status)).toEqual(['completed', 'capped']);
+  expect(result.records[1]?.cost_usd).toBeCloseTo(0.04);
+  expect(result.totalCostUsd).toBeCloseTo(0.06);
+  expect(result.skipped).toHaveLength(1);
 });
 
 it('retains earlier records when a later model fails and never prints model text', async () => {
@@ -90,7 +128,7 @@ it('retains earlier records when a later model fails and never prints model text
     { id: 'broken', async next() { throw new Error('private model output'); } } });
   const result = await runBench(options);
   expect(result.records.map(r => r.status)).toEqual(['completed', 'error']);
-  expect(result.records[1]?.error).toBe('Error: Model request failed');
+  expect(result.records[1]?.error).toBe('Error: Model request failed (Error)');
   expect(lines.join('\n')).not.toContain('private model output');
   expect(result.table).toBe(generateTable(result.records));
 });

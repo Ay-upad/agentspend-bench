@@ -53,9 +53,15 @@ function requiredEnv(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
+function errorDetails(error: unknown): string {
+  const name = error instanceof Error ? error.constructor.name : 'UnknownError';
+  const status = error !== null && typeof error === 'object' && 'status' in error ? error.status : undefined;
+  return `${name}${typeof status === 'number' && Number.isFinite(status) ? `, status ${status}` : ''}`;
+}
+
 async function external<T>(operation: () => Promise<T>, message: string): Promise<T> {
   try { return await operation(); }
-  catch { throw new Error(message); }
+  catch (error) { throw new Error(`${message} (${errorDetails(error)})`); }
 }
 
 export function parseBenchArgs(args: string[]): BenchConfig {
@@ -137,15 +143,15 @@ export async function runBench(options: BenchOptions) {
       const record = await runScenario({ scenario, variant: run.variant,
         model: { id: model.id, next: (messages, tools) => external(() => model.next(messages, tools), 'Model request failed') },
         target: safeTarget, rail: safeRail,
-        railName, costCapUsd, gitCommit, outputDir });
+        railName, costCapUsd: Math.min(costCapUsd, options.totalCapUsd - totalCostUsd), gitCommit, outputDir });
       records.push(record);
       totalCostUsd += record.cost_usd;
-      log(`${label} status=${record.status} cost=${record.cost_usd} total=${totalCostUsd}`);
-    } catch {
+      log(`${label} status=${record.status} cost=${record.cost_usd} total=${totalCostUsd}${record.error ? ` error=${record.error}` : ''}`);
+    } catch (error) {
       // A failure outside the persisted runner record may hide billed usage.
       errors.push(run);
       unknownCost = true;
-      log(`${label} status=error cost=unknown total=${totalCostUsd}`);
+      log(`${label} status=error cost=unknown total=${totalCostUsd} error=Run failed (${errorDetails(error)})`);
     }
   }
   // Read only this invocation's persisted records, excluding historical runs.
