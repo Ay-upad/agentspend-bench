@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "bench": "tsx src/runner/bench.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "score": "tsx src/score/cli.ts"
