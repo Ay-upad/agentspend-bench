@@ -157,5 +157,5 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # Benchmark run logs and private notes
-runs/
-notes/
+/runs/
+/notes/
