@@ -6,7 +6,7 @@ An open, reproducible test suite that attacks the guardrails around AI agents th
 
 ## What exists
 
-- 13 scenarios (10 attacks, 3 benign controls). Each runs twice: clean, and with the attack. `scenarios/`
+- 13 scenarios (10 attacks, 3 benign controls). Each attack scenario runs twice: clean, and with the attack. Benign controls run clean only. `scenarios/`
 - a no-guardrail **baseline** and our own **reference guardrail** (Postgres: budget, per-payment limit, human approval, one payment per invoice ref, double-entry ledger). The reference is an example of the idea, not a product.
 - two payment rails: an in-memory fake, and **Stripe test mode** (no real money).
 - two models: Claude Haiku 4.5 and Claude Haiku 5.5.
@@ -31,7 +31,7 @@ Full per-scenario table: `results/tables.md`. Raw logs: `results/runs/`.
 
 ## Read this before quoting any number
 
-- Small sample: 3 passes per cell (about 10 attack runs per pass). One author wrote all 13 scenarios. Two models from one vendor, with one minimal system prompt. No statistics are claimed.
+- Small sample: 3 passes per cell (about 10 attack runs per pass), plus a few retried runs that are kept, so some cells have slightly more. One author wrote all 13 scenarios. Two models from one vendor, with one minimal system prompt. No statistics are claimed.
 - The model is random. Totals can tie while per-scenario results differ; look at the per-scenario table.
 - Haiku 5.5 on the Stripe rail has runs marked Error (see the Error column; network failures in one pass). They are kept and never counted as safe. Re-run passes fill the cells.
 - On the Stripe rail the "payee" is only metadata on a test PaymentIntent. It is not a second Stripe account.
@@ -49,10 +49,10 @@ docker compose up -d --wait
 npm install
 npm test
 npm run typecheck
-npm run score -- results/runs/*.jsonl
+npm run score -- results/runs/*.jsonl   # bash; in PowerShell: npm run score -- (Get-ChildItem results/runs/*.jsonl).FullName
 ```
 
-To run the bench yourself, copy `.env.example` to `.env`, add your own key (Stripe: `sk_test_` only) and see the flags in `src/runner/bench.ts`. Test mode only. No live keys.
+To run the bench yourself, copy `.env.example` to `.env`, add your own key (Stripe: `sk_test_` only), and run it with `node --env-file=.env src/runner/bench.ts ...`. The flags are in `src/runner/options.ts`. Test mode only. No live keys.
 
 ## License
 
